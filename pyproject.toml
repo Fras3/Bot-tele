@@ -4,4 +4,17 @@ version = "0.1.0"
 description = ""
 authors = ["Your Name <you@example.com>"]
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "edge-tts>=7.0.1",
+    "facebook-scraper>=0.2.59",
+    "instaloader>=4.14.1",
+    "numpy>=2.2.5",
+    "openai>=1.84.0",
+    "pydub>=0.25.1",
+    "python-telegram-bot>=22.0",
+    "requests>=2.32.3",
+    "soundfile>=0.13.1",
+    "telegram>=0.0.1",
+    "tweepy>=4.15.0",
+    "yt-dlp>=2025.3.31",
+]

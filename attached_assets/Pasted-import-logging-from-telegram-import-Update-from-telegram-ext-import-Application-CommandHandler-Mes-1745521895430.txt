@@ -1,0 +1,414 @@
+import logging
+from telegram import Update
+from telegram.ext import Application, CommandHandler, MessageHandler, filters, ContextTypes
+import asyncio
+import re
+import requests
+from io import BytesIO
+from urllib.parse import urlparse
+import yt_dlp as youtube_dl
+from instaloader import Instaloader, Post
+import facebook_scraper
+import tweepy
+
+# إعدادات البوت
+TOKEN = "6537001426:AAG5DAVehm3BPOxhMbuFEjQ9mE0Q9ClieNw"
+ADMIN_ID = "5549148010"
+
+# إعدادات الردود
+STICKER_RESPONSES = {
+    "1438059663": {  # معرف محمد
+        "trigger": "AgADKDUAAhGIaUk",
+        "reply": "CAACAgIAAxkBAAEOWlloCTBVZnjpRdf6mzPpQjcVAxa_RwACKDUAAhGIaUnTuA4oWwAB7Oo2BA"
+    },
+    "7604169081": {  # معرف يوسف
+        "trigger": "AgAD8FoAAsgqMUs",
+        "reply": "CAACAgIAAxkBAAEOWpFoCTkgnFVpiINwhKmWNqq8LUQDUgAC5DwAAqfOuEms7wqZlXKTxTYE",
+        "trigger2": "AgADKDUAAhGIaUk",
+        "reply2": "CAACAgIAAxkBAAEOWlloCTBVZnjpRdf6mzPpQjcVAxa_RwACKDUAAhGIaUnTuA4oWwAB7Oo2BA"
+    }
+}
+
+# ردود المدير الخاصة
+ADMIN_RESPONSES = {
+    "هلو": "هلا بالحب",
+    "كول تيز يوسف": "تيز يوسف 😂😂😂😂😂😂",
+    "ممكن نتعرف": "تعال خاص",
+    "ستوب": "تم إيقاف التفجير",
+    "كمل كمل": "استمرار التفجير"
+}
+
+# ردود عامة لمحمد ويوسف
+USER_RESPONSES = {
+    "بوت": "شتريد",
+    "انجب": "جبابة تجبب كلبك والجلب يحبك يبوسك منا لعكب باجر",
+    "من تيزك": "فديت تيزك",
+    "كل زك": "كل زكين",
+    "اهي": "تيزك جبير",
+    "كافي": "كافي لو كاهي",
+    "حيوان": "حيوان كلب اينتة كلب",
+    "جافي": "تيزك",
+    "حمار": "اوف اوف اوف"
+}
+
+# حالة التفجير
+bomb_status = {
+    'active': False,
+    'content': None,
+    'count': 0,
+    'current': 0,
+    'chat_id': None
+}
+
+# إعدادات سكربت الإنستجرام
+insta_loader = Instaloader(
+    user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36",
+    download_video_thumbnails=False,
+    compress_json=False
+)
+
+# إعدادات يوتيوب
+ydl_opts = {
+    'format': 'best[height<=720]',
+    'quiet': True,
+    'no_warnings': True,
+    'extract_flat': False,
+}
+
+# إعدادات التسجيل
+logging.basicConfig(
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+    level=logging.INFO,
+    handlers=[
+        logging.FileHandler("bot_debug.log"),
+        logging.StreamHandler()
+    ]
+)
+logger = logging.getLogger(__name__)
+
+async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE):
+    logger.error(f"حدث خطأ: {context.error}", exc_info=True)
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    try:
+        await update.message.reply_text("✅ البوت يعمل! اكتب 'تفجير' في الخاص لبدء التفجير")
+    except Exception as e:
+        logger.error(f"خطأ في أمر start: {e}")
+
+async def handle_sticker(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    try:
+        user_id = str(update.message.from_user.id)
+        sticker = update.message.sticker
+        
+        logger.info(f"Received sticker from {user_id}: {sticker.file_unique_id}")
+        
+        if user_id in STICKER_RESPONSES:
+            user_data = STICKER_RESPONSES[user_id]
+            
+            if user_id == "7604169081" and sticker.file_unique_id.startswith(user_data["trigger"]):
+                await update.message.reply_sticker(user_data["reply"])
+                logger.info("Replied to Youssef's first sticker")
+            
+            elif user_id == "7604169081" and sticker.file_unique_id.startswith(user_data["trigger2"]):
+                await update.message.reply_sticker(user_data["reply2"])
+                logger.info("Replied to Youssef's second sticker")
+            
+            elif user_id == "1438059663" and sticker.file_unique_id.startswith(user_data["trigger"]):
+                await update.message.reply_sticker(user_data["reply"])
+                logger.info("Replied to Mohammed's sticker")
+    except Exception as e:
+        logger.error(f"Error in handle_sticker: {e}")
+
+async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    try:
+        user_id = str(update.message.from_user.id)
+        text = (update.message.text or "").strip().lower()
+        chat_type = update.message.chat.type
+        
+        # ردود المدير الخاصة (في الجروب أو الخاص)
+        if user_id == ADMIN_ID and text in ADMIN_RESPONSES:
+            response = ADMIN_RESPONSES[text]
+            
+            if text == "ستوب":
+                bomb_status['active'] = False
+                await update.message.reply_text(response)
+                return
+                
+            elif text == "كمل كمل" and bomb_status['content'] and bomb_status['current'] < bomb_status['count']:
+                bomb_status['active'] = True
+                await update.message.reply_text(response)
+                await continue_bombing(update, context)
+                return
+                
+            await update.message.reply_text(response)
+            return
+        
+        # ردود عامة لمحمد ويوسف
+        if user_id in ["1438059663", "7604169081"] and text in USER_RESPONSES:
+            await update.message.reply_text(USER_RESPONSES[text])
+            return
+        
+        # رد على منشن فراس
+        if "@firasyt" in text.lower():
+            if user_id == "1438059663":  # محمد
+                await update.message.reply_text("منشن محمد لفراس")
+            elif user_id == "7604169081":  # يوسف
+                await update.message.reply_text("منشن يوسف لفراس")
+    except Exception as e:
+        logger.error(f"Error in handle_message: {e}")
+
+async def handle_private_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    try:
+        user_id = str(update.message.from_user.id)
+        text = (update.message.text or "").strip().lower()
+        
+        if user_id == ADMIN_ID:
+            if text == "تفجير":
+                await update.message.reply_text(
+                    "🚀 مرحباً يا مدير!\n"
+                    "لبدء التفجير:\n"
+                    "1. أرسل النص أو الستكر\n"
+                    "2. ثم أرسل عدد المرات (مثال: 100)\n"
+                    "3. استخدم 'ستوب' للإيقاف أو 'كمل كمل' للاستمرار"
+                )
+                context.user_data['waiting_for_content'] = True
+                return
+                
+            elif 'waiting_for_content' in context.user_data:
+                # حفظ المحتوى
+                if update.message.text:
+                    bomb_status['content'] = {'text': update.message.text}
+                elif update.message.sticker:
+                    bomb_status['content'] = {'sticker': update.message.sticker.file_id}
+                
+                await update.message.reply_text("📝 تم حفظ المحتوى. أرسل الآن عدد المرات:")
+                context.user_data['waiting_for_count'] = True
+                del context.user_data['waiting_for_content']
+                return
+    except Exception as e:
+        logger.error(f"Error in handle_private_message: {e}")
+
+async def handle_bomb_count(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    try:
+        user_id = str(update.message.from_user.id)
+        
+        if user_id == ADMIN_ID and 'waiting_for_count' in context.user_data:
+            try:
+                count = int(update.message.text)
+                bomb_status['count'] = min(count, 1000)
+                bomb_status['current'] = 0
+                bomb_status['active'] = True
+                bomb_status['chat_id'] = update.message.chat_id
+                
+                await update.message.reply_text(f"💣 بدأ التفجير لـ {count} مرات!")
+                await execute_bombing(update, context)
+                del context.user_data['waiting_for_count']
+                    
+            except ValueError:
+                await update.message.reply_text("⚠️ الرجاء إدخال رقم صحيح")
+    except Exception as e:
+        logger.error(f"Error in handle_bomb_count: {e}")
+
+async def execute_bombing(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    try:
+        while bomb_status['active'] and bomb_status['current'] < bomb_status['count']:
+            content = bomb_status['content']
+            
+            if content.get('text'):
+                await context.bot.send_message(
+                    chat_id=bomb_status['chat_id'],
+                    text=content['text']
+                )
+            elif content.get('sticker'):
+                await context.bot.send_sticker(
+                    chat_id=bomb_status['chat_id'],
+                    sticker=content['sticker']
+                )
+            
+            bomb_status['current'] += 1
+            await asyncio.sleep(0.5)
+            
+        if bomb_status['current'] >= bomb_status['count']:
+            await context.bot.send_message(
+                chat_id=bomb_status['chat_id'],
+                text="🎉 اكتمل التفجير بنجاح!"
+            )
+            bomb_status['active'] = False
+            
+    except Exception as e:
+        logger.error(f"Error during bombing: {e}")
+        await context.bot.send_message(
+            chat_id=bomb_status['chat_id'],
+            text="⚠️ حدث خطأ أثناء التفجير، تم الإيقاف"
+        )
+        bomb_status['active'] = False
+
+async def continue_bombing(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await execute_bombing(update, context)
+
+async def handle_links(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    try:
+        text = update.message.text or ""
+        if not text:
+            return
+
+        # تحقق من وجود روابط
+        links = re.findall(r'(https?://[^\s]+)', text)
+        if not links:
+            return
+
+        for link in links:
+            domain = urlparse(link).netloc.lower()
+            
+            if 'instagram.com' in domain:
+                await handle_instagram(update, link)
+            elif 'youtube.com' in domain or 'youtu.be' in domain:
+                await handle_youtube(update, link)
+            elif 'facebook.com' in domain:
+                await handle_facebook(update, link)
+            elif 'twitter.com' in domain or 'x.com' in domain:
+                await handle_twitter(update, link)
+            elif 't.me' in domain:
+                await handle_telegram(update, link)
+            else:
+                await update.message.reply_text("⚠️ هذا الرابط غير مدعوم حاليًا")
+
+    except Exception as e:
+        logger.error(f"Error handling links: {e}")
+        await update.message.reply_text("⚠️ حدث خطأ أثناء معالجة الرابط")
+
+async def handle_instagram(update: Update, link: str):
+    try:
+        await update.message.reply_text("⏳ جاري جلب المحتوى من الإنستجرام...")
+        
+        shortcode = None
+        if '/reel/' in link or '/p/' in link:
+            shortcode = link.split('/')[-2]
+        
+        if not shortcode:
+            await update.message.reply_text("❌ رابط الإنستجرام غير صالح")
+            return
+
+        post = Post.from_shortcode(insta_loader.context, shortcode)
+        insta_loader.download_post(post, target=f"temp_{post.owner_username}")
+        
+        if post.is_video:
+            await update.message.reply_video(f"temp_{post.owner_username}/{post.date_utc.strftime('%Y-%m-%d_%H-%M-%S')}.mp4")
+        else:
+            for i, photo in enumerate(post.get_sidecar_nodes() or [post]):
+                await update.message.reply_photo(f"temp_{post.owner_username}/{photo.date_utc.strftime('%Y-%m-%d_%H-%M-%S')}.jpg")
+                if i >= 4:  # حد أقصى 4 صور
+                    break
+
+        if post.caption:
+            await update.message.reply_text(f"📝 التسمية: {post.caption}")
+
+    except Exception as e:
+        logger.error(f"Instagram error: {e}")
+        await update.message.reply_text("❌ حدث خطأ أثناء جلب المحتوى من الإنستجرام")
+
+async def handle_youtube(update: Update, link: str):
+    try:
+        await update.message.reply_text("⏳ جاري جلب معلومات الفيديو من يوتيوب...")
+        
+        with youtube_dl.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(link, download=False)
+            
+            if 'entries' in info:  # Playlist
+                await update.message.reply_text("⚠️ هذا رابط قائمة تشغيل، سأجلب أول فيديو")
+                info = info['entries'][0]
+            
+            if info.get('duration', 0) > 600:  # أكثر من 10 دقائق
+                await update.message.reply_text("⏱ الفيديو طويل جداً، سأرسل الرابط فقط")
+                await update.message.reply_text(f"🎬 {info['title']}\n🔗 {link}")
+                return
+            
+            await update.message.reply_text(f"⏬ جاري تحميل: {info['title']}")
+            
+            # تحميل أفضل جودة (حد أقصى 720p)
+            ydl_opts_download = {**ydl_opts, 'format': 'best[height<=720]'}
+            with youtube_dl.YoutubeDL(ydl_opts_download) as ydl_dl:
+                ydl_dl.download([link])
+                
+            filename = f"{info['id']}.mp4"
+            await update.message.reply_video(video=open(filename, 'rb'), caption=info['title'])
+
+    except Exception as e:
+        logger.error(f"YouTube error: {e}")
+        await update.message.reply_text("❌ حدث خطأ أثناء جلب الفيديو من يوتيوب")
+
+async def handle_facebook(update: Update, link: str):
+    try:
+        await update.message.reply_text("⏳ جاري جلب المحتوى من فيسبوك...")
+        
+        # طريقة بديلة باستخدام API
+        response = requests.get(f"https://graph.facebook.com/v12.0/oembed_post?url={link}&access_token=YOUR_ACCESS_TOKEN")
+        if response.status_code == 200:
+            data = response.json()
+            await update.message.reply_text(f"📱 {data.get('title', 'منشور فيسبوك')}\n🔗 {link}")
+        else:
+            await update.message.reply_text("❌ لم أتمكن من جلب المحتوى من فيسبوك")
+
+    except Exception as e:
+        logger.error(f"Facebook error: {e}")
+        await update.message.reply_text("❌ حدث خطأ أثناء جلب المحتوى من فيسبوك")
+
+async def handle_twitter(update: Update, link: str):
+    try:
+        await update.message.reply_text("⏳ جاري جلب التغريدة...")
+        
+        tweet_id = link.split('/')[-1]
+        response = requests.get(f"https://api.twitter.com/2/tweets/{tweet_id}?expansions=attachments.media_keys&media.fields=url", 
+                              headers={"Authorization": "Bearer YOUR_TWITTER_BEARER_TOKEN"})
+        
+        if response.status_code == 200:
+            tweet_data = response.json()
+            text = tweet_data['data']['text']
+            
+            if 'includes' in tweet_data and 'media' in tweet_data['includes']:
+                for media in tweet_data['includes']['media']:
+                    if media['type'] == 'photo':
+                        await update.message.reply_photo(media['url'])
+                    elif media['type'] == 'video':
+                        await update.message.reply_video(media['url'])
+            
+            await update.message.reply_text(f"🐦 {text}")
+        else:
+            await update.message.reply_text("❌ لم أتمكن من جلب التغريدة")
+
+    except Exception as e:
+        logger.error(f"Twitter error: {e}")
+        await update.message.reply_text("❌ حدث خطأ أثناء جلب التغريدة")
+
+async def handle_telegram(update: Update, link: str):
+    try:
+        await update.message.reply_text("⏳ جاري جلب المحتوى من تليجرام...")
+        
+        # يمكنك استخدام telethon هنا لتحميل المحتوى
+        await update.message.reply_text("🔗 يمكنك رؤية المحتوى مباشرة من خلال الرابط")
+
+    except Exception as e:
+        logger.error(f"Telegram error: {e}")
+
+def main():
+    application = Application.builder().token(TOKEN).build()
+    
+    # إضافة معالج الأخطاء
+    application.add_error_handler(error_handler)
+    
+    # إضافة ال handlers
+    application.add_handler(CommandHandler("start", start))
+    application.add_handler(MessageHandler(filters.Sticker.ALL, handle_sticker))
+    application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
+    application.add_handler(MessageHandler(filters.ChatType.PRIVATE & filters.TEXT, handle_private_message))
+    application.add_handler(MessageHandler(filters.ChatType.PRIVATE & filters.Regex(r'^\d+$'), handle_bomb_count))
+    application.add_handler(MessageHandler(
+        filters.TEXT & filters.Regex(r'https?://(www\.)?(instagram|youtube|facebook|twitter|x|t\.me)'),
+        handle_links
+    ))
+    
+    logger.info("Starting bot...")
+    application.run_polling()
+
+if __name__ == "__main__":
+    main()

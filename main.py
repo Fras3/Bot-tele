@@ -1,3 +1,4 @@
+
 import os
 import logging
 import json
@@ -11,7 +12,6 @@ from telegram import (
     Update,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
-    InputFile,
     ReplyKeyboardMarkup,
     ReplyKeyboardRemove
 )
@@ -65,8 +65,12 @@ os.makedirs('data', exist_ok=True)
 os.makedirs('downloads', exist_ok=True)
 os.makedirs('images', exist_ok=True)
 
-# Initialize OpenAI
-openai.api_key = OPENAI_API_KEY
+# Initialize OpenAI client
+if OPENAI_API_KEY:
+    from openai import OpenAI
+    openai_client = OpenAI(api_key=OPENAI_API_KEY)
+else:
+    openai_client = None
 
 # -------------------- Enhanced Iraqi AI System --------------------
 class AdvancedIraqiAI:
@@ -159,27 +163,28 @@ class AdvancedIraqiAI:
                 if term in message:
                     return random.choice(responses)
 
-            # Use OpenAI for advanced responses
-            prompt = f"""
-            أنت بوت عراقي اسمه نوط نوط. لديك الشخصيات التالية:
-            - يوسف: معروف بمؤخرته الكبيرة
-            - فراس: يحب المزاح على يوسف
-            - محمد: يخطئ في الكتابة كثيرا
+            # Use OpenAI for advanced responses if available
+            if openai_client:
+                prompt = f"""
+                أنت بوت عراقي اسمه نوط نوط. لديك الشخصيات التالية:
+                - يوسف: معروف بمؤخرته الكبيرة
+                - فراس: يحب المزاح على يوسف
+                - محمد: يخطئ في الكتابة كثيرا
 
-            أنت مرح، طريف، وتستخدم اللهجة العراقية. الرد يجب أن يكون قصيراً ومضحكاً.
+                أنت مرح، طريف، وتستخدم اللهجة العراقية. الرد يجب أن يكون قصيراً ومضحكاً.
 
-            الرسالة: {message}
+                الرسالة: {message}
 
-            الرد:"""
+                الرد:"""
 
-            response = openai.Completion.create(
-                engine="text-davinci-003",
-                prompt=prompt,
-                max_tokens=150,
-                temperature=0.7
-            )
+                response = openai_client.completions.create(
+                    model="gpt-3.5-turbo-instruct",
+                    prompt=prompt,
+                    max_tokens=150,
+                    temperature=0.7
+                )
 
-            return response.choices[0].text.strip()
+                return response.choices[0].text.strip()
 
         except Exception as e:
             logger.error(f"AI Error: {e}")
@@ -337,12 +342,16 @@ class ImageGenerator:
     async def generate_image(prompt):
         """Generate image using DALL-E"""
         try:
-            response = openai.Image.create(
+            if not openai_client:
+                return None
+                
+            response = openai_client.images.generate(
+                model="dall-e-2",
                 prompt=prompt,
                 n=1,
                 size="512x512"
             )
-            image_url = response['data'][0]['url']
+            image_url = response.data[0].url
 
             # Download the image
             image_path = f"images/{datetime.now().timestamp()}.png"
@@ -595,13 +604,14 @@ async def handle_music_choice(update: Update, context: ContextTypes.DEFAULT_TYPE
             file_path, title = await AdvancedMusicSystem.download_audio(url)
             if file_path:
                 try:
-                    await context.bot.send_audio(
-                        chat_id=query.message.chat_id,
-                        audio=InputFile(file_path),
-                        title=title,
-                        performer="نوط نوط",
-                        reply_to_message_id=query.message.message_id
-                    )
+                    with open(file_path, 'rb') as audio:
+                        await context.bot.send_audio(
+                            chat_id=query.message.chat_id,
+                            audio=audio,
+                            title=title,
+                            performer="نوط نوط",
+                            reply_to_message_id=query.message.message_id
+                        )
                 finally:
                     if os.path.exists(file_path):
                         os.remove(file_path)
@@ -612,13 +622,14 @@ async def handle_music_choice(update: Update, context: ContextTypes.DEFAULT_TYPE
             file_path, title = await AdvancedMusicSystem.download_video(url)
             if file_path:
                 try:
-                    await context.bot.send_video(
-                        chat_id=query.message.chat_id,
-                        video=InputFile(file_path),
-                        caption=title,
-                        supports_streaming=True,
-                        reply_to_message_id=query.message.message_id
-                    )
+                    with open(file_path, 'rb') as video:
+                        await context.bot.send_video(
+                            chat_id=query.message.chat_id,
+                            video=video,
+                            caption=title,
+                            supports_streaming=True,
+                            reply_to_message_id=query.message.message_id
+                        )
                 finally:
                     if os.path.exists(file_path):
                         os.remove(file_path)
@@ -707,7 +718,7 @@ async def error_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     logger.error(f"Update {update} caused error {context.error}")
 
     try:
-        if update.effective_message:
+        if update and update.effective_message:
             await update.effective_message.reply_text(
                 "⚠️ حدث خطأ غير متوقع! يرجى المحاولة مرة أخرى لاحقًا. نوط نوط! 😢"
             )

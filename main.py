@@ -516,7 +516,7 @@ async def handle_user_recognition(update: Update, context: ContextTypes.DEFAULT_
     profile = ai.recognize_user(user_id, user_name)
     await update.message.reply_text(
         f"✅ تم التعرف على المستخدم {user_name}!\n"
-        f"الصفات: {', '.join(profile['traits']}\n"
+        f"الصفات: {', '.join(profile['traits'])}\n"
         f"نوط نوط! 🐧"
     )
     return ConversationHandler.END

@@ -7,7 +7,14 @@ import re
 from datetime import datetime
 import yt_dlp as youtube_dl
 import openai
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, ReplyKeyboardRemove
+from telegram import (
+    Update,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    InputFile,
+    ReplyKeyboardMarkup,
+    ReplyKeyboardRemove
+)
 from telegram.ext import (
     Application,
     CommandHandler,
@@ -165,17 +172,14 @@ class AdvancedIraqiAI:
 
             الرد:"""
 
-            from openai import OpenAI
-            client = OpenAI(api_key=OPENAI_API_KEY)
-            
-            response = client.chat.completions.create(
-                model="gpt-3.5-turbo",
-                messages=[{"role": "user", "content": prompt}],
+            response = openai.Completion.create(
+                engine="text-davinci-003",
+                prompt=prompt,
                 max_tokens=150,
                 temperature=0.7
             )
 
-            return response.choices[0].message.content.strip()
+            return response.choices[0].text.strip()
 
         except Exception as e:
             logger.error(f"AI Error: {e}")
@@ -333,16 +337,12 @@ class ImageGenerator:
     async def generate_image(prompt):
         """Generate image using DALL-E"""
         try:
-            from openai import OpenAI
-            client = OpenAI(api_key=OPENAI_API_KEY)
-            
-            response = client.images.generate(
-                model="dall-e-2",
+            response = openai.Image.create(
                 prompt=prompt,
                 n=1,
                 size="512x512"
             )
-            image_url = response.data[0].url
+            image_url = response['data'][0]['url']
 
             # Download the image
             image_path = f"images/{datetime.now().timestamp()}.png"
@@ -595,14 +595,13 @@ async def handle_music_choice(update: Update, context: ContextTypes.DEFAULT_TYPE
             file_path, title = await AdvancedMusicSystem.download_audio(url)
             if file_path:
                 try:
-                    with open(file_path, 'rb') as audio_file:
-                        await context.bot.send_audio(
-                            chat_id=query.message.chat_id,
-                            audio=audio_file,
-                            title=title,
-                            performer="نوط نوط",
-                            reply_to_message_id=query.message.message_id
-                        )
+                    await context.bot.send_audio(
+                        chat_id=query.message.chat_id,
+                        audio=InputFile(file_path),
+                        title=title,
+                        performer="نوط نوط",
+                        reply_to_message_id=query.message.message_id
+                    )
                 finally:
                     if os.path.exists(file_path):
                         os.remove(file_path)
@@ -613,14 +612,13 @@ async def handle_music_choice(update: Update, context: ContextTypes.DEFAULT_TYPE
             file_path, title = await AdvancedMusicSystem.download_video(url)
             if file_path:
                 try:
-                    with open(file_path, 'rb') as video_file:
-                        await context.bot.send_video(
-                            chat_id=query.message.chat_id,
-                            video=video_file,
-                            caption=title,
-                            supports_streaming=True,
-                            reply_to_message_id=query.message.message_id
-                        )
+                    await context.bot.send_video(
+                        chat_id=query.message.chat_id,
+                        video=InputFile(file_path),
+                        caption=title,
+                        supports_streaming=True,
+                        reply_to_message_id=query.message.message_id
+                    )
                 finally:
                     if os.path.exists(file_path):
                         os.remove(file_path)

@@ -17,5 +17,4 @@ dependencies = [
     "tweepy>=4.15.0",
     "yt-dlp>=2025.3.31",
     "aiohttp>=3.8.0",
-    "telegram>=0.0.1",
 ]

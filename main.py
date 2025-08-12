@@ -31,7 +31,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 # تعديل: قراءة التوكن من المتغيرات البيئية
-TOKEN = os.environ.get("BOT_TOKEN", "6537001426:AAG5DAVehm3BPOxhMbuFEjQ9mE0Q9ClieNw")
+TOKEN = os.environ.get("6537001426:AAG5DAVehm3BPOxhMbuFEjQ9mE0Q9ClieNw")
 if not TOKEN:
     logger.error("خطأ: لم يتم العثور على التوكن في المتغيرات البيئية.")
     exit()

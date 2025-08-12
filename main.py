@@ -31,7 +31,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 # تعديل: قراءة التوكن من المتغيرات البيئية
-TOKEN = os.environ.get("6537001426:AAG5DAVehm3BPOxhMbuFEjQ9mE0Q9ClieNw")
+TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "6537001426:AAG5DAVehm3BPOxhMbuFEjQ9mE0Q9ClieNw")
 if not TOKEN:
     logger.error("خطأ: لم يتم العثور على التوكن في المتغيرات البيئية.")
     exit()
@@ -868,7 +868,7 @@ class ResponseSystem:
         return ConversationHandler.END
 
     @staticmethod
-    def check_response_conditions(response, user_id, chat_id):
+    def check_response_conditions(response, user_id, chat_id, trigger):
         """التحقق من شروط الرد"""
         conditions = response.get('conditions', {})
 
@@ -889,7 +889,7 @@ class ResponseSystem:
         if 'limit' in conditions:
             stats = ResponseSystem.load_response_stats()
             user_stats = stats.get('user_stats', {}).get(str(user_id), {})
-            usage = user_stats.get('counts', {}).get(response['trigger'], 0)
+            usage = user_stats.get('counts', {}).get(trigger, 0)
 
             if usage >= conditions['limit']:
                 return False
@@ -927,7 +927,7 @@ class ResponseSystem:
             response = responses[text]
 
             # التحقق من الشروط
-            if not ResponseSystem.check_response_conditions(response, update.effective_user.id, update.effective_chat.id):
+            if not ResponseSystem.check_response_conditions(response, update.effective_user.id, update.effective_chat.id, text):
                 return
 
             try:
@@ -1759,21 +1759,24 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except Exception as e:
         logger.error(f"خطأ بمعالجة الرسالة: {e}")
 
-# تعديل: إضافة كود لخادم ويب بسيط
-from flask import Flask, request
+# Simple HTTP server for health check
+import http.server
+import socketserver
 from threading import Thread
 
-app = Flask('')
-
-@app.route('/')
-def home():
-    return "I'm alive"
-
-def run():
-  app.run(host='0.0.0.0',port=8080)
+def run_health_server():
+    class HealthHandler(http.server.SimpleHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header('Content-type', 'text/plain')
+            self.end_headers()
+            self.wfile.write(b'Bot is alive')
+    
+    with socketserver.TCPServer(("0.0.0.0", 8080), HealthHandler) as httpd:
+        httpd.serve_forever()
 
 def keep_alive():
-    t = Thread(target=run)
+    t = Thread(target=run_health_server, daemon=True)
     t.start()
 
 def main():
@@ -1920,7 +1923,7 @@ if __name__ == '__main__':
     if not os.path.exists('downloads'):
         os.makedirs('downloads')
 
-    # تعديل: تشغيل خادم الويب قبل تشغيل البوت
+    # تشغيل خادم الويب قبل تشغيل البوت
     keep_alive()
     main()
 

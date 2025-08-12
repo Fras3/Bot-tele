@@ -6,7 +6,12 @@ import re
 import requests
 from datetime import datetime
 import yt_dlp as youtube_dl
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, InputFile
+from telegram import (
+    Update,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    InputFile
+)
 from telegram.ext import (
     Application,
     CommandHandler,
@@ -25,7 +30,11 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-TOKEN = "6537001426:AAG5DAVehm3BPOxhMbuFEjQ9mE0Q9ClieNw"
+# تعديل: قراءة التوكن من المتغيرات البيئية
+TOKEN = os.environ.get("6537001426:AAG5DAVehm3BPOxhMbuFEjQ9mE0Q9ClieNw")
+if not TOKEN:
+    logger.error("خطأ: لم يتم العثور على التوكن في المتغيرات البيئية.")
+    exit()
 
 # تعريف حالات المحادثة
 (
@@ -60,7 +69,7 @@ class EnhancedMusicSystem:
     async def search_song(query):
         """بحث متقدم عن الأغاني مع دعم كلمات الأغاني"""
         query = re.sub(r'(نوط موسيقى|نوطي)', '', query, flags=re.IGNORECASE).strip()
-        
+
         ydl_opts = {
             'format': 'bestaudio/best',
             'quiet': True,
@@ -74,7 +83,7 @@ class EnhancedMusicSystem:
             'source_address': '0.0.0.0',
             'youtube_include_dash_manifest': False,
         }
-        
+
         try:
             with youtube_dl.YoutubeDL(ydl_opts) as ydl:
                 info = await asyncio.to_thread(
@@ -82,15 +91,15 @@ class EnhancedMusicSystem:
                     f"ytsearch:{query}",
                     download=False
                 )
-                
+
                 if not info or 'entries' not in info or not info['entries']:
                     return None
-                
+
                 results = []
                 for entry in info['entries']:
                     if not entry:
                         continue
-                        
+
                     song_data = {
                         'url': f"https://youtu.be/{entry['id']}",
                         'title': entry.get('title', query),
@@ -103,7 +112,7 @@ class EnhancedMusicSystem:
                         'dislikes': entry.get('dislike_count', 0),
                         'description': entry.get('description', '')
                     }
-                    
+
                     # البحث عن كلمات الأغنية
                     try:
                         lyrics = await EnhancedMusicSystem.get_lyrics(song_data['title'])
@@ -111,11 +120,11 @@ class EnhancedMusicSystem:
                     except Exception as e:
                         logger.error(f"خطأ بالحصول على كلمات الأغنية: {e}")
                         song_data['lyrics'] = None
-                    
+
                     results.append(song_data)
-                
+
                 return results if results else None
-                
+
         except Exception as e:
             logger.error(f"خطأ بالبحث: {e}")
             return None
@@ -132,7 +141,7 @@ class EnhancedMusicSystem:
                 lyrics = response.json().get('lyrics', '')
                 if lyrics:
                     return lyrics
-                
+
             # محاولة مصدر آخر إذا فشل الأول
             response = requests.get(
                 f"https://some-random-api.ml/lyrics?title={query}",
@@ -142,7 +151,7 @@ class EnhancedMusicSystem:
                 lyrics = response.json().get('lyrics', '')
                 if lyrics:
                     return lyrics
-                
+
             return "⚠️ لم أتمكن من العثور على كلمات هذه الأغنية\nيمكنك البحث في جوجل:\n" \
                    f"https://www.google.com/search?q={query.replace(' ', '+')}+كلمات"
         except Exception as e:
@@ -179,25 +188,25 @@ class EnhancedMusicSystem:
             'keepvideo': False,
             'verbose': False
         }
-        
+
         try:
             if not os.path.exists('downloads'):
                 os.makedirs('downloads')
-                
+
             with youtube_dl.YoutubeDL(ydl_opts) as ydl:
                 info = await asyncio.to_thread(
                     ydl.extract_info,
                     url,
                     download=True
                 )
-                
+
                 filename = ydl.prepare_filename(info)
                 if not os.path.exists(filename):
                     filename = filename.replace('.webm', '.mp3').replace('.m4a', '.mp3')
-                
+
                 if os.path.getsize(filename) < 1024:
                     raise ValueError("الملف الصوتي فارغ أو تالف")
-                
+
                 return filename, info.get('title', 'صوت')
         except Exception as e:
             logger.error(f"خطأ بتحميل الصوت: {e}")
@@ -225,22 +234,22 @@ class EnhancedMusicSystem:
             'prefer_ffmpeg': True,
             'verbose': False
         }
-        
+
         try:
             if not os.path.exists('downloads'):
                 os.makedirs('downloads')
-                
+
             with youtube_dl.YoutubeDL(ydl_opts) as ydl:
                 info = await asyncio.to_thread(
                     ydl.extract_info,
                     url,
                     download=True
                 )
-                
+
                 filename = ydl.prepare_filename(info)
                 if os.path.getsize(filename) < 1024:
                     raise ValueError("ملف الفيديو فارغ أو تالف")
-                
+
                 return filename, info.get('title', 'فيديو')
         except Exception as e:
             logger.error(f"خطأ بتحميل الفيديو: {e}")
@@ -252,7 +261,7 @@ class MemeSystem:
     async def search_meme(query):
         """بحث عن الميمز في اليوتيوب"""
         query = re.sub(r'ميمز\+', '', query, flags=re.IGNORECASE).strip()
-        
+
         ydl_opts = {
             'format': 'bestvideo[height<=720]+bestaudio/best[height<=720]',
             'quiet': True,
@@ -267,7 +276,7 @@ class MemeSystem:
             'source_address': '0.0.0.0',
             'youtube_include_dash_manifest': False,
         }
-        
+
         try:
             with youtube_dl.YoutubeDL(ydl_opts) as ydl:
                 info = await asyncio.to_thread(
@@ -275,10 +284,10 @@ class MemeSystem:
                     f"ytsearch:{query}",
                     download=False
                 )
-                
+
                 if not info or 'entries' not in info or not info['entries']:
                     return None
-                
+
                 entry = info['entries'][0]
                 meme_data = {
                     'url': f"https://youtu.be/{entry['id']}",
@@ -301,10 +310,10 @@ class StickerConverter:
         """تحويل الملف إلى ستيكر وإرساله مباشرة مع خيارات"""
         try:
             msg = await update.message.reply_text("🔄 جاري تحويل المحتوى إلى ستيكر...")
-            
+
             if is_video:
                 output_path = file_path.rsplit('.', 1)[0] + '.webm'
-                
+
                 cmd = [
                     'ffmpeg', '-i', file_path,
                     '-vf', 'scale=512:512:force_original_aspect_ratio=decrease,format=yuva420p',
@@ -315,82 +324,82 @@ class StickerConverter:
                     '-t', '5',
                     '-y', output_path
                 ]
-                
+
                 process = await asyncio.create_subprocess_exec(
                     *cmd,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.PIPE
                 )
-                
+
                 stdout, stderr = await process.communicate()
-                
+
                 if not os.path.exists(output_path):
                     logger.error(f"فشل تحويل الفيديو: {stderr.decode()}")
                     raise ValueError("فشل في تحويل الفيديو")
-                
+
                 with open(output_path, 'rb') as f:
                     sticker_msg = await context.bot.send_sticker(
                         chat_id=update.effective_chat.id,
                         sticker=f,
                         reply_to_message_id=update.message.message_id
                     )
-                
+
                 context.user_data['sticker_file'] = {
                     'file_id': sticker_msg.sticker.file_id,
                     'is_video': True,
                     'file_path': output_path
                 }
-                
+
             else:
                 output_path = file_path.rsplit('.', 1)[0] + '.png'
-                
+
                 cmd = [
                     'ffmpeg', '-i', file_path,
                     '-vf', 'scale=512:512:force_original_aspect_ratio=decrease,format=rgba',
                     '-y', output_path
                 ]
-                
+
                 process = await asyncio.create_subprocess_exec(
                     *cmd,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.PIPE
                 )
-                
+
                 stdout, stderr = await process.communicate()
-                
+
                 if not os.path.exists(output_path):
                     logger.error(f"فشل تحويل الصورة: {stderr.decode()}")
                     raise ValueError("فشل في تحويل الصورة")
-                
+
                 with open(output_path, 'rb') as f:
                     sticker_msg = await context.bot.send_sticker(
                         chat_id=update.effective_chat.id,
                         sticker=f,
                         reply_to_message_id=update.message.message_id
                     )
-                
+
                 context.user_data['sticker_file'] = {
                     'file_id': sticker_msg.sticker.file_id,
                     'is_video': False,
                     'file_path': output_path
                 }
-            
+
             await msg.delete()
-            
+
             keyboard = [
                 [
                     InlineKeyboardButton("➕ إضافة إلى حزمة", callback_data="add_to_pack"),
                     InlineKeyboardButton("❌ إلغاء", callback_data="cancel_sticker")
                 ]
             ]
-            
+
             await context.bot.send_message(
                 chat_id=update.effective_chat.id,
                 text="🎨 اختر ما تريد فعله بالستيكر:",
                 reply_markup=InlineKeyboardMarkup(keyboard),
                 reply_to_message_id=sticker_msg.message_id
             )
-            
+
         except Exception as e:
             logger.error(f"خطأ في تحويل المحتوى إلى ستيكر: {e}")
             await update.message.reply_text("⚠️ حدث خطأ أثناء التحويل! يرجى المحاولة مرة أخرى.")
@@ -402,7 +411,7 @@ class StickerConverter:
     async def add_to_pack(update: Update, context: ContextTypes.DEFAULT_TYPE):
         query = update.callback_query
         await query.answer()
-        
+
         await query.edit_message_text("🖼️ أرسل لي ستيكر من الحزمة التي تريد الإضافة إليها:")
         return WAITING_STICKER_PACK
 
@@ -411,16 +420,16 @@ class StickerConverter:
         if not update.message.sticker:
             await update.message.reply_text("⚠️ يرجى إرسال ستيكر من الحزمة المراد الإضافة إليها!")
             return WAITING_STICKER_PACK
-        
+
         sticker = update.message.sticker
         pack_name = sticker.set_name
-        
+
         if not pack_name:
             await update.message.reply_text("⚠️ هذا الستيكر ليس جزءًا من أي حزمة!")
             return ConversationHandler.END
-        
+
         context.user_data['sticker_pack'] = pack_name
-        
+
         await update.message.reply_text("😊 اختر إيموجي يعبر عن هذا الستيكر:")
         return WAITING_STICKER_EMOJI
 
@@ -429,13 +438,13 @@ class StickerConverter:
         if not update.message.text or len(update.message.text) > 2:
             await update.message.reply_text("⚠️ يرجى إرسال إيموجي واحد فقط!")
             return WAITING_STICKER_EMOJI
-        
+
         emoji = update.message.text
-        
+
         try:
             sticker_file = context.user_data['sticker_file']
             pack_name = context.user_data['sticker_pack']
-            
+
             await context.bot.add_sticker_to_set(
                 user_id=update.effective_user.id,
                 name=pack_name,
@@ -444,28 +453,28 @@ class StickerConverter:
                 tgs_sticker=None,
                 webm_sticker=sticker_file['file_id'] if sticker_file['is_video'] else None
             )
-            
+
             await update.message.reply_text(f"✅ تمت إضافة الستيكر إلى الحزمة {pack_name} بنجاح!")
-            
+
         except Exception as e:
             logger.error(f"خطأ بإضافة الستيكر للحزمة: {e}")
             await update.message.reply_text(f"⚠️ حدث خطأ أثناء إضافة الستيكر للحزمة! تأكد أن الحزمة ملكك.\n\n{str(e)}")
-        
+
         if 'sticker_file' in context.user_data and os.path.exists(context.user_data['sticker_file']['file_path']):
             os.remove(context.user_data['sticker_file']['file_path'])
-        
+
         return ConversationHandler.END
 
     @staticmethod
     async def cancel_sticker(update: Update, context: ContextTypes.DEFAULT_TYPE):
         query = update.callback_query
         await query.answer()
-        
+
         await query.edit_message_text("🚫 تم إلغاء الأمر!")
-        
+
         if 'sticker_file' in context.user_data and os.path.exists(context.user_data['sticker_file']['file_path']):
             os.remove(context.user_data['sticker_file']['file_path'])
-        
+
         return ConversationHandler.END
 
 # -------------------- نظام الردود المحسن مع 15 ميزة جديدة --------------------
@@ -515,11 +524,11 @@ class ResponseSystem:
         if not is_admin(update.effective_user.id):
             await update.message.reply_text("🚫 هذا الأمر للمشرفين فقط!")
             return ConversationHandler.END
-        
+
         keyboard = [
             [InlineKeyboardButton("إلغاء الأمر", callback_data="cancel_command")]
         ]
-        
+
         await update.message.reply_text(
             "📝 اكتب الكلمة أو الجملة اللي تريد أضيف لها رد:",
             reply_markup=InlineKeyboardMarkup(keyboard)
@@ -529,7 +538,7 @@ class ResponseSystem:
     @staticmethod
     async def get_response_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         context.user_data['trigger'] = update.message.text
-        
+
         keyboard = [
             [
                 InlineKeyboardButton("رسالة", callback_data="type_text"),
@@ -552,7 +561,7 @@ class ResponseSystem:
                 InlineKeyboardButton("إلغاء الأمر", callback_data="cancel_command")
             ]
         ]
-        
+
         await update.message.reply_text(
             "🎚️ اختر نوع الرد الذي تريد إضافته:",
             reply_markup=InlineKeyboardMarkup(keyboard)
@@ -563,7 +572,7 @@ class ResponseSystem:
     async def get_response_type(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         query = update.callback_query
         await query.answer()
-        
+
         type_map = {
             "type_text": "رسالة",
             "type_photo": "صورة",
@@ -574,11 +583,11 @@ class ResponseSystem:
             "type_document": "ملف",
             "type_location": "موقع"
         }
-        
+
         if query.data == "cancel_command":
             await query.edit_message_text("🚫 تم إلغاء الأمر!")
             return ConversationHandler.END
-        
+
         if query.data == "add_condition":
             await query.edit_message_text(
                 "⚙️ اختر نوع الشرط الذي تريد إضافته للرد:\n\n"
@@ -594,13 +603,13 @@ class ResponseSystem:
                 ])
             )
             return WAITING_RESPONSE_CONDITION
-        
+
         context.user_data['response_type'] = type_map[query.data]
-        
+
         keyboard = [
             [InlineKeyboardButton("إلغاء الأمر", callback_data="cancel_command")]
         ]
-        
+
         await query.edit_message_text(
             f"حاضر، الحين أرسلي {type_map[query.data]} عشان أستخدمه كرد:",
             reply_markup=InlineKeyboardMarkup(keyboard)
@@ -611,30 +620,30 @@ class ResponseSystem:
     async def get_response_condition(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         query = update.callback_query
         await query.answer()
-        
+
         if query.data == "no_condition":
             context.user_data['conditions'] = None
             await query.edit_message_text("✅ لن يتم تطبيق أي شروط على هذا الرد")
             return await ResponseSystem.get_response_text(update, context)
-        
+
         if query.data == "condition_time":
             await query.edit_message_text(
                 "⏰ أرسل وقت البدء والانتهاء للرد (مثال: 8:00-17:00):"
             )
             return WAITING_RESPONSE_TIME
-        
+
         if query.data == "condition_limit":
             await query.edit_message_text(
                 "🔢 أرسل عدد المرات المسموح بها لكل مستخدم (مثال: 5):"
             )
             return WAITING_RESPONSE_LIMIT
-        
+
         if query.data == "condition_group":
             await query.edit_message_text(
                 "👥 أرسل معرف المجموعة التي يقتصر عليها الرد:"
             )
             return WAITING_RESPONSE_GROUP
-        
+
         return ConversationHandler.END
 
     @staticmethod
@@ -643,12 +652,12 @@ class ResponseSystem:
         if not re.match(r'^\d{1,2}:\d{2}-\d{1,2}:\d{2}$', time_range):
             await update.message.reply_text("⚠️ الصيغة غير صحيحة! استخدم الصيغة 8:00-17:00")
             return WAITING_RESPONSE_TIME
-        
+
         start_time, end_time = time_range.split('-')
         context.user_data['conditions'] = {
             'time': {'start': start_time, 'end': end_time}
         }
-        
+
         await update.message.reply_text(f"✅ تم تعيين وقت الرد من {start_time} إلى {end_time}")
         return await ResponseSystem.get_response_text(update, context)
 
@@ -658,11 +667,11 @@ class ResponseSystem:
             limit = int(update.message.text)
             if limit <= 0:
                 raise ValueError
-                
+
             context.user_data['conditions'] = {
                 'limit': limit
             }
-            
+
             await update.message.reply_text(f"✅ تم تعيين حد الاستخدام إلى {limit} مرات لكل مستخدم")
             return await ResponseSystem.get_response_text(update, context)
         except:
@@ -675,11 +684,11 @@ class ResponseSystem:
         if not group_id.startswith('-') and not group_id.lstrip('-').isdigit():
             await update.message.reply_text("⚠️ معرف المجموعة غير صالح! يرجى إدخال معرف مجموعة صحيح")
             return WAITING_RESPONSE_GROUP
-        
+
         context.user_data['conditions'] = {
             'group_id': group_id
         }
-        
+
         await update.message.reply_text(f"✅ تم تعيين الرد للمجموعة {group_id} فقط")
         return await ResponseSystem.get_response_text(update, context)
 
@@ -689,7 +698,7 @@ class ResponseSystem:
         response_type = context.user_data['response_type']
         content = None
         conditions = context.user_data.get('conditions', {})
-        
+
         try:
             if response_type == 'رسالة':
                 content = update.message.text
@@ -739,10 +748,10 @@ class ResponseSystem:
                     }
                 else:
                     raise ValueError("أرسل موقع صالح")
-            
+
             if not content:
                 raise ValueError("المحتوى غير صحيح")
-            
+
             responses = ResponseSystem.load_responses()
             responses[trigger] = {
                 'type': response_type,
@@ -752,16 +761,16 @@ class ResponseSystem:
                 'conditions': conditions,
                 'usage_count': 0
             }
-            
+
             if ResponseSystem.save_responses(responses):
                 await update.message.reply_text(f"✅ تم حفظ الرد لـ '{trigger}' بنجاح!")
             else:
                 await update.message.reply_text("⚠️ يا مالطيف! مشكلة بحفظ الرد!")
-            
+
         except Exception as e:
             logger.error(f"مشكلة بحفظ الرد: {e}")
             await update.message.reply_text(f"⚠️ يا هبل! {str(e)}")
-        
+
         return ConversationHandler.END
 
     @staticmethod
@@ -770,14 +779,14 @@ class ResponseSystem:
         if not responses:
             await update.message.reply_text("⚠️ ماكو ردود محفوظة!")
             return
-        
+
         stats = ResponseSystem.load_response_stats()
-        
+
         message = "📋 قائمة الردود:\n\n"
         for i, (trigger, response) in enumerate(responses.items(), 1):
             usage = stats.get(trigger, 0)
             conditions = []
-            
+
             if response.get('conditions'):
                 if 'time' in response['conditions']:
                     conditions.append(f"⏰ {response['conditions']['time']['start']}-{response['conditions']['time']['end']}")
@@ -785,15 +794,15 @@ class ResponseSystem:
                     conditions.append(f"🔢 {response['conditions']['limit']} مرات")
                 if 'group_id' in response['conditions']:
                     conditions.append(f"👥 {response['conditions']['group_id']}")
-            
+
             cond_text = " | ".join(conditions) if conditions else "بدون شروط"
-            
+
             message += f"{i}. {trigger[:20]}... ({response['type']}) - استخدام: {usage} - {cond_text}\n"
-        
+
         keyboard = [
             [InlineKeyboardButton("إغلاق القائمة", callback_data="close_list")]
         ]
-        
+
         await update.message.reply_text(
             message,
             reply_markup=InlineKeyboardMarkup(keyboard)
@@ -804,29 +813,29 @@ class ResponseSystem:
         if not is_admin(update.effective_user.id):
             await update.message.reply_text("🚫 هذا الأمر للمشرفين فقط!")
             return
-        
+
         responses = ResponseSystem.load_responses()
-        
+
         if not context.args:
             if not responses:
                 await update.message.reply_text("⚠️ ماكو ردود محفوظة!")
                 return
-            
+
             keyboard = []
             for trigger in list(responses.keys())[:50]:
                 keyboard.append([InlineKeyboardButton(
                     f"حذف: {trigger[:20]}...",
                     callback_data=f"delete_res_{trigger}"
                 )])
-            
+
             keyboard.append([InlineKeyboardButton("إغلاق القائمة", callback_data="close_list")])
-            
+
             await update.message.reply_text(
                 "📋 اختر الرد الذي تريد حذفه:",
                 reply_markup=InlineKeyboardMarkup(keyboard)
             )
             return
-        
+
         trigger = ' '.join(context.args)
         if trigger in responses:
             del responses[trigger]
@@ -841,7 +850,7 @@ class ResponseSystem:
     async def delete_response_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         query = update.callback_query
         await query.answer()
-        
+
         if query.data.startswith('delete_res_'):
             trigger = query.data[11:]
             responses = ResponseSystem.load_responses()
@@ -855,76 +864,76 @@ class ResponseSystem:
                 await query.edit_message_text("⚠️ هذا النص ماكو له رد!")
         elif query.data == "close_list":
             await query.delete_message()
-        
+
         return ConversationHandler.END
 
     @staticmethod
     def check_response_conditions(response, user_id, chat_id):
         """التحقق من شروط الرد"""
         conditions = response.get('conditions', {})
-        
+
         # التحقق من شرط الوقت
         if 'time' in conditions:
             now = datetime.now().time()
             start = datetime.strptime(conditions['time']['start'], "%H:%M").time()
             end = datetime.strptime(conditions['time']['end'], "%H:%M").time()
-            
+
             if not (start <= now <= end):
                 return False
-        
+
         # التحقق من شرط المجموعة
         if 'group_id' in conditions and str(chat_id) != str(conditions['group_id']):
             return False
-        
+
         # التحقق من حد الاستخدام
         if 'limit' in conditions:
             stats = ResponseSystem.load_response_stats()
             user_stats = stats.get('user_stats', {}).get(str(user_id), {})
             usage = user_stats.get('counts', {}).get(response['trigger'], 0)
-            
+
             if usage >= conditions['limit']:
                 return False
-        
+
         return True
 
     @staticmethod
     def update_response_stats(trigger, user_id):
         """تحديث إحصائيات استخدام الرد"""
         stats = ResponseSystem.load_response_stats()
-        
+
         # زيادة العداد العام
         stats[trigger] = stats.get(trigger, 0) + 1
-        
+
         # زيادة عداد المستخدم
         if 'user_stats' not in stats:
             stats['user_stats'] = {}
-            
+
         if str(user_id) not in stats['user_stats']:
             stats['user_stats'][str(user_id)] = {'counts': {}}
-            
+
         if 'counts' not in stats['user_stats'][str(user_id)]:
             stats['user_stats'][str(user_id)]['counts'] = {}
-            
+
         stats['user_stats'][str(user_id)]['counts'][trigger] = stats['user_stats'][str(user_id)]['counts'].get(trigger, 0) + 1
-        
+
         ResponseSystem.save_response_stats(stats)
 
     @staticmethod
     async def handle_text_response(update: Update, context: ContextTypes.DEFAULT_TYPE):
         responses = ResponseSystem.load_responses()
         text = update.message.text
-        
+
         if text in responses:
             response = responses[text]
-            
+
             # التحقق من الشروط
             if not ResponseSystem.check_response_conditions(response, update.effective_user.id, update.effective_chat.id):
                 return
-            
+
             try:
                 # تحديث الإحصائيات
                 ResponseSystem.update_response_stats(text, update.effective_user.id)
-                
+
                 if response['type'] == 'رسالة':
                     await update.message.reply_text(response['content'])
                 elif response['type'] == 'صورة':
@@ -953,11 +962,11 @@ async def add_sticker_response(update: Update, context: ContextTypes.DEFAULT_TYP
     if not is_admin(update.effective_user.id):
         await update.message.reply_text("🚫 هذا الأمر للمشرفين فقط!")
         return ConversationHandler.END
-    
+
     keyboard = [
         [InlineKeyboardButton("إلغاء الأمر", callback_data="cancel_command")]
     ]
-    
+
     await update.message.reply_text(
         "🖼️ أرسل لي الستيكر اللي تريد تضيف له رد:",
         reply_markup=InlineKeyboardMarkup(keyboard)
@@ -968,9 +977,9 @@ async def get_sticker_for_response(update: Update, context: ContextTypes.DEFAULT
     if not update.message.sticker:
         await update.message.reply_text("⚠️ لازم ترسل ستيكر!")
         return WAITING_STICKER_RESPONSE
-    
+
     context.user_data['sticker_id'] = update.message.sticker.file_id
-    
+
     keyboard = [
         [
             InlineKeyboardButton("رسالة", callback_data="sticker_type_text"),
@@ -986,7 +995,7 @@ async def get_sticker_for_response(update: Update, context: ContextTypes.DEFAULT
         ],
         [InlineKeyboardButton("إلغاء الأمر", callback_data="cancel_command")]
     ]
-    
+
     await update.message.reply_text(
         "🎚️ اختر نوع الرد الذي تريد إضافته للستيكر:",
         reply_markup=InlineKeyboardMarkup(keyboard)
@@ -996,7 +1005,7 @@ async def get_sticker_for_response(update: Update, context: ContextTypes.DEFAULT
 async def get_sticker_response_type(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query
     await query.answer()
-    
+
     type_map = {
         "sticker_type_text": "رسالة",
         "sticker_type_photo": "صورة",
@@ -1005,17 +1014,17 @@ async def get_sticker_response_type(update: Update, context: ContextTypes.DEFAUL
         "sticker_type_sticker": "ستيكر",
         "sticker_type_gif": "gif"
     }
-    
+
     if query.data == "cancel_command":
         await query.edit_message_text("🚫 تم إلغاء الأمر!")
         return ConversationHandler.END
-    
+
     context.user_data['sticker_response_type'] = type_map[query.data]
-    
+
     keyboard = [
         [InlineKeyboardButton("إلغاء الأمر", callback_data="cancel_command")]
     ]
-    
+
     await query.edit_message_text(
         f"حاضر، الحين أرسلي {type_map[query.data]} عشان أستخدمه كرد:",
         reply_markup=InlineKeyboardMarkup(keyboard)
@@ -1026,7 +1035,7 @@ async def get_sticker_response_content(update: Update, context: ContextTypes.DEF
     sticker_id = context.user_data['sticker_id']
     response_type = context.user_data['sticker_response_type']
     content = None
-    
+
     try:
         if response_type == 'رسالة':
             content = update.message.text
@@ -1063,10 +1072,10 @@ async def get_sticker_response_content(update: Update, context: ContextTypes.DEF
                 content = update.message.document.file_id
             else:
                 raise ValueError("أرسل ملف GIF صالح")
-        
+
         if not content:
             raise ValueError("المحتوى غير صحيح")
-        
+
         sticker_responses = load_data(DATA_FILES['sticker_responses'])
         sticker_responses[sticker_id] = {
             'type': response_type,
@@ -1074,16 +1083,16 @@ async def get_sticker_response_content(update: Update, context: ContextTypes.DEF
             'created_at': datetime.now().isoformat(),
             'created_by': update.effective_user.id
         }
-        
+
         if save_data(sticker_responses, DATA_FILES['sticker_responses']):
             await update.message.reply_text("✅ تم حفظ رد الستيكر بنجاح!")
         else:
             await update.message.reply_text("⚠️ يا مالطيف! مشكلة بحفظ الرد!")
-        
+
     except Exception as e:
         logger.error(f"مشكلة بحفظ رد الستيكر: {e}")
         await update.message.reply_text(f"⚠️ يا هبل! {str(e)}")
-    
+
     return ConversationHandler.END
 
 async def list_sticker_responses(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1091,15 +1100,15 @@ async def list_sticker_responses(update: Update, context: ContextTypes.DEFAULT_T
     if not sticker_responses:
         await update.message.reply_text("⚠️ ماكو ردود للستيكرات!")
         return
-    
+
     message = "🖼️ قائمة ردود الستيكرات:\n\n"
     for i, (sticker_id, response) in enumerate(sticker_responses.items(), 1):
         message += f"{i}. ستيكر ({response['type']})\n"
-    
+
     keyboard = [
         [InlineKeyboardButton("إغلاق القائمة", callback_data="close_list")]
     ]
-    
+
     await update.message.reply_text(
         message,
         reply_markup=InlineKeyboardMarkup(keyboard)
@@ -1109,28 +1118,28 @@ async def delete_sticker_response(update: Update, context: ContextTypes.DEFAULT_
     if not is_admin(update.effective_user.id):
         await update.message.reply_text("🚫 هذا الأمر للمشرفين فقط!")
         return
-    
+
     if not update.message.reply_to_message or not update.message.reply_to_message.sticker:
         sticker_responses = load_data(DATA_FILES['sticker_responses'])
         if not sticker_responses:
             await update.message.reply_text("⚠️ ماكو ردود للستيكرات!")
             return
-        
+
         keyboard = []
         for sticker_id in list(sticker_responses.keys())[:50]:
             keyboard.append([InlineKeyboardButton(
                 f"حذف: {sticker_id[:10]}...",
                 callback_data=f"delete_sticker_res_{sticker_id}"
             )])
-        
+
         keyboard.append([InlineKeyboardButton("إغلاق القائمة", callback_data="close_list")])
-        
+
         await update.message.reply_text(
             "📋 اختر رد الستيكر الذي تريد حذفه:",
             reply_markup=InlineKeyboardMarkup(keyboard)
         )
         return
-    
+
     sticker_id = update.message.reply_to_message.sticker.file_id
     sticker_responses = load_data(DATA_FILES['sticker_responses'])
     if sticker_id in sticker_responses:
@@ -1145,7 +1154,7 @@ async def delete_sticker_response(update: Update, context: ContextTypes.DEFAULT_
 async def delete_sticker_response_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
-    
+
     if query.data.startswith('delete_sticker_res_'):
         sticker_id = query.data[19:]
         sticker_responses = load_data(DATA_FILES['sticker_responses'])
@@ -1159,13 +1168,13 @@ async def delete_sticker_response_button(update: Update, context: ContextTypes.D
             await query.edit_message_text("⚠️ هذا الستيكر ماكو له رد!")
     elif query.data == "close_list":
         await query.delete_message()
-    
+
     return ConversationHandler.END
 
 async def handle_sticker_response(update: Update, context: ContextTypes.DEFAULT_TYPE):
     sticker_responses = load_data(DATA_FILES['sticker_responses'])
     sticker_id = update.message.sticker.file_id
-    
+
     if sticker_id in sticker_responses:
         response = sticker_responses[sticker_id]
         try:
@@ -1195,18 +1204,18 @@ class FeatureManager:
             "responses": True,
             "memes": True
         })
-    
+
     @staticmethod
     def save_features(features):
         """حفظ إعدادات الميزات"""
         return save_data(features, DATA_FILES['features'])
-    
+
     @staticmethod
     def is_feature_enabled(feature_name):
         """التحقق من تفعيل الميزة"""
         features = FeatureManager.load_features()
         return features.get(feature_name, False)
-    
+
     @staticmethod
     def toggle_feature(feature_name, enable):
         """تفعيل/تعطيل الميزة"""
@@ -1219,15 +1228,15 @@ async def list_features(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not is_admin(update.effective_user.id):
         await update.message.reply_text("🚫 هذا الأمر للمشرفين فقط!")
         return
-    
+
     features = FeatureManager.load_features()
     message = "⚙️ حالة الميزات:\n\n"
-    
+
     for feature, status in features.items():
         message += f"{'✅' if status else '❌'} {feature}\n"
-    
+
     message += "\nاستخدم /togglefeature [اسم الميزة] لتغيير الحالة"
-    
+
     await update.message.reply_text(message)
 
 async def toggle_feature(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1235,21 +1244,21 @@ async def toggle_feature(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not is_admin(update.effective_user.id):
         await update.message.reply_text("🚫 هذا الأمر للمشرفين فقط!")
         return
-    
+
     if not context.args:
         await update.message.reply_text("⚠️ يرجى تحديد اسم الميزة!\nاستخدم /features لرؤية الميزات المتاحة")
         return
-    
+
     feature_name = context.args[0].lower()
     features = FeatureManager.load_features()
-    
+
     if feature_name not in features:
         await update.message.reply_text(f"⚠️ الميزة '{feature_name}' غير موجودة!\nاستخدم /features لرؤية الميزات المتاحة")
         return
-    
+
     new_status = not features[feature_name]
     FeatureManager.toggle_feature(feature_name, new_status)
-    
+
     await update.message.reply_text(f"✅ تم {'تفعيل' if new_status else 'تعطيل'} ميزة '{feature_name}' بنجاح!")
 
 # -------------------- نظام المشرفين --------------------
@@ -1258,22 +1267,22 @@ async def add_admin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     if not is_admin(update.effective_user.id):
         await update.message.reply_text("🚫 هذا الأمر للمشرفين فقط!")
         return ConversationHandler.END
-    
+
     if context.args:
         admin_id = context.args[0]
         if admin_id in data['admins'].get("admins", []):
             await update.message.reply_text("⚠️ هذا المستخدم مشرف بالفعل!")
             return ConversationHandler.END
-        
+
         data['admins']["admins"].append(admin_id)
         save_data(data['admins'], DATA_FILES['admins'])
         await update.message.reply_text(f"✅ تمت إضافة المشرف {admin_id} بنجاح!")
         return ConversationHandler.END
-    
+
     keyboard = [
         [InlineKeyboardButton("إلغاء الأمر", callback_data="cancel_command")]
     ]
-    
+
     await update.message.reply_text(
         "🆔 أرسل لي معرف المستخدم الذي تريد إضافته كمشرف:",
         reply_markup=InlineKeyboardMarkup(keyboard)
@@ -1283,11 +1292,11 @@ async def add_admin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
 async def handle_admin_id(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     """معالجة معرف المشرف الجديد"""
     admin_id = update.message.text
-    
+
     if admin_id in data['admins'].get("admins", []):
         await update.message.reply_text("⚠️ هذا المستخدم مشرف بالفعل!")
         return ConversationHandler.END
-    
+
     data['admins']["admins"].append(admin_id)
     save_data(data['admins'], DATA_FILES['admins'])
     await update.message.reply_text(f"✅ تمت إضافة المشرف {admin_id} بنجاح!")
@@ -1297,12 +1306,12 @@ async def add_admin_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """إضافة مشرف عبر الزر"""
     query = update.callback_query
     await query.answer()
-    
+
     admin_id = query.data.split('_')[-1]
     if admin_id in data['admins'].get("admins", []):
         await query.edit_message_text("⚠️ هذا المستخدم مشرف بالفعل!")
         return
-    
+
     data['admins']["admins"].append(admin_id)
     save_data(data['admins'], DATA_FILES['admins'])
     await query.edit_message_text(f"✅ تمت إضافة المشرف {admin_id} بنجاح!")
@@ -1362,7 +1371,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await send_typing_action(update)
     user = update.effective_user
     register_user(user.id, user.username)
-    
+
     welcome_msg = f"""
 🕌 هلا والله {user.mention_markdown()}!
 أنا بوت عراقي متكامل لكل شي!
@@ -1417,25 +1426,25 @@ async def handle_nooty_request(update: Update, context: ContextTypes.DEFAULT_TYP
     """معالجة طلبات نوطي الموسيقية"""
     if not FeatureManager.is_feature_enabled("music"):
         return
-    
+
     query = update.message.text.replace("نوطي", "").strip()
     if not query:
         await update.message.reply_text("📛 اكتب اسم الأغنية بعد 'نوطي'!")
         return
-    
+
     msg = await update.message.reply_text(f"🔍 عم أدور على '{query}'...")
-    
+
     try:
         songs = await EnhancedMusicSystem.search_song(query)
         if not songs:
             await msg.edit_text("❌ ما حصلت شي! جرب أغنية ثانية")
             return
-        
+
         if len(songs) == 1:
             song = songs[0]
             await show_song_options(update, context, song, msg)
             return
-        
+
         keyboard = []
         for i, song in enumerate(songs[:5], 1):
             keyboard.append([
@@ -1444,14 +1453,14 @@ async def handle_nooty_request(update: Update, context: ContextTypes.DEFAULT_TYP
                     callback_data=f"song_{i-1}"
                 )
             ])
-        
+
         context.user_data['search_results'] = songs[:5]
-        
+
         await msg.edit_text(
             "🎵 وجدت عدة نتائج، اختر الأغنية التي تريدها:",
             reply_markup=InlineKeyboardMarkup(keyboard)
         )
-        
+
     except Exception as e:
         logger.error(f"خطأ بطلب الموسيقى: {e}")
         await msg.edit_text("🔥 والله صار خطأ! جرب مرة ثانية")
@@ -1459,7 +1468,7 @@ async def handle_nooty_request(update: Update, context: ContextTypes.DEFAULT_TYP
 async def show_song_options(update: Update, context: ContextTypes.DEFAULT_TYPE, song: dict, msg=None):
     if not msg:
         msg = await update.message.reply_text(f"🎵 وجدت: {song['title']}")
-    
+
     keyboard = [
         [
             InlineKeyboardButton("🎵 حمل صوت", callback_data=f"audio_{song['url']}"),
@@ -1470,11 +1479,11 @@ async def show_song_options(update: Update, context: ContextTypes.DEFAULT_TYPE, 
             InlineKeyboardButton("🎶 رابط سبوتيفاي", url=song['spotify_url'])
         ]
     ]
-    
+
     lyrics = await EnhancedMusicSystem.get_lyrics(song['title'])
     if lyrics:
         keyboard.append([InlineKeyboardButton("📜 كلمات الأغنية", callback_data=f"lyrics_{song['title']}")])
-    
+
     await msg.edit_text(
         f"🎶 {song['title']}\n\n"
         "أختر طريقة التحميل:",
@@ -1484,23 +1493,23 @@ async def show_song_options(update: Update, context: ContextTypes.DEFAULT_TYPE, 
 async def handle_song_selection(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
-    
+
     if query.data.startswith('song_'):
         song_index = int(query.data.split('_')[1])
         songs = context.user_data.get('search_results', [])
-        
+
         if song_index < len(songs):
             song = songs[song_index]
             await show_song_options(update, context, song, query.message)
         else:
             await query.edit_message_text("⚠️ الاختيار غير صالح!")
-        
+
         return
-    
+
     if query.data.startswith('lyrics_'):
         song_query = query.data[7:]
         lyrics = await EnhancedMusicSystem.get_lyrics(song_query)
-        
+
         if lyrics:
             if len(lyrics) > 4000:
                 for part in [lyrics[i:i+4000] for i in range(0, len(lyrics), 4000)]:
@@ -1509,12 +1518,12 @@ async def handle_song_selection(update: Update, context: ContextTypes.DEFAULT_TY
                 await query.message.reply_text(f"📜 كلمات الأغنية:\n\n{lyrics}")
         else:
             await query.message.reply_text("⚠️ لم أتمكن من العثور على كلمات هذه الأغنية")
-        
+
         return
-    
+
     choice, url = query.data.split('_', 1)
     await query.edit_message_text("⏳ عم أحمل... اصبر شوي")
-    
+
     try:
         if choice == 'audio':
             file_path, title = await EnhancedMusicSystem.download_audio(url)
@@ -1537,7 +1546,7 @@ async def handle_song_selection(update: Update, context: ContextTypes.DEFAULT_TY
                         os.remove(file_path)
             else:
                 await query.edit_message_text("💢 ما قدرت أحمل الصوت!")
-        
+
         elif choice == 'video':
             file_path, title = await EnhancedMusicSystem.download_video(url)
             if file_path:
@@ -1568,45 +1577,45 @@ async def handle_meme_request(update: Update, context: ContextTypes.DEFAULT_TYPE
     """معالجة طلبات الميمز"""
     if not FeatureManager.is_feature_enabled("memes"):
         return
-    
-    query = update.message.text.replace("ميمز+", "").strip()
+
+    query = update.message.text.replace("ميمز+", "", 1).strip()
     if not query:
         await update.message.reply_text("📛 اكتب اسم الميم بعد 'ميمز+'!")
         return
-    
+
     msg = await update.message.reply_text(f"🔍 عم أدور على ميمز '{query}'...")
-    
+
     try:
         meme = await MemeSystem.search_meme(query)
         if not meme:
             await msg.edit_text("❌ ما حصلت شي! جرب كلمة ثانية")
             return
-        
+
         keyboard = [
             [
                 InlineKeyboardButton("🎬 حمل الفيديو", callback_data=f"video_{meme['url']}"),
                 InlineKeyboardButton("🔗 رابط يوتيوب", url=meme['url'])
             ]
         ]
-        
-        await msg.edit_text(
+
+        await msg.edit_message_text(
             f"🎭 حصلت: {meme['title']}\n\n"
             "أختر طريقة التحميل:",
             reply_markup=InlineKeyboardMarkup(keyboard)
         )
     except Exception as e:
         logger.error(f"خطأ بطلب الميمز: {e}")
-        await msg.edit_text("🔥 والله صار خطأ! جرب مرة ثانية")
+        await msg.edit_message_text("🔥 والله صار خطأ! جرب مرة ثانية")
 
 async def handle_meme_choice(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """معالجة اختيار تحميل الميم"""
     query = update.callback_query
     await query.answer()
-    
+
     if query.data.startswith('video_'):
         url = query.data[6:]
         await query.edit_message_text("⏳ عم أحمل الميم... اصبر شوي")
-        
+
         try:
             file_path, title = await EnhancedMusicSystem.download_video(url)
             if file_path:
@@ -1638,11 +1647,11 @@ async def start_sticker_creation(update: Update, context: ContextTypes.DEFAULT_T
     if not FeatureManager.is_feature_enabled("stickers"):
         await update.message.reply_text("🚫 ميزة الستيكرات معطلة حالياً!")
         return ConversationHandler.END
-    
+
     keyboard = [
         [InlineKeyboardButton("إلغاء الأمر", callback_data="cancel_command")]
     ]
-    
+
     await update.message.reply_text(
         "🎨 أرسل لي الصورة أو الفيديو أو GIF الذي تريد تحويله إلى ستيكر:\n\n"
         "ملاحظات:\n"
@@ -1658,39 +1667,39 @@ async def handle_sticker_creation(update: Update, context: ContextTypes.DEFAULT_
     try:
         file_path = None
         is_video = False
-        
+
         if update.message.photo:
             # معالجة الصور
             photo = update.message.photo[-1]
             file = await context.bot.get_file(photo.file_id)
             file_path = f"downloads/{datetime.now().timestamp()}_photo.jpg"
             await file.download_to_drive(file_path)
-            
+
         elif update.message.video or update.message.document and update.message.document.mime_type.startswith('video/'):
             # معالجة الفيديوهات
             is_video = True
             video_file = await context.bot.get_file(update.message.video or update.message.document)
             file_path = f"downloads/{datetime.now().timestamp()}_video.mp4"
             await video_file.download_to_drive(file_path)
-            
+
         elif update.message.animation:
             # معالجة GIF
             is_video = True
             gif_file = await context.bot.get_file(update.message.animation.file_id)
             file_path = f"downloads/{datetime.now().timestamp()}_animation.mp4"
             await gif_file.download_to_drive(file_path)
-            
+
         else:
             await update.message.reply_text("⚠️ يرجى إرسال صورة أو فيديو أو GIF فقط!")
             return WAITING_STICKER_CREATION
-        
+
         # بدء عملية التحويل
         await StickerConverter.convert_to_sticker(update, context, file_path, is_video)
-        
+
     except Exception as e:
         logger.error(f"خطأ بمعالجة المحتوى: {e}")
         await update.message.reply_text("💥 حدث خطأ أثناء معالجة المحتوى!")
-    
+
     return WAITING_STICKER_PACK
 
 # -------------------- نظام الإحصائيات المحسن --------------------
@@ -1709,7 +1718,7 @@ async def stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
     keyboard = [
         [InlineKeyboardButton("إغلاق", callback_data="close_stats")]
     ]
-    
+
     await update.message.reply_text(
         stats_text,
         reply_markup=InlineKeyboardMarkup(keyboard)
@@ -1727,40 +1736,56 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
         if update.edited_message:
             return
-        
+
         user = update.effective_user
         register_user(user.id, user.username)
-        
+
         # معالجة طلبات الموسيقى
         if update.message.text and ("نوط موسيقى" in update.message.text.lower() or update.message.text.startswith("نوطي")):
             return await handle_nooty_request(update, context)
-        
+
         # معالجة طلبات الميمز
         if update.message.text and update.message.text.startswith("ميمز+"):
             return await handle_meme_request(update, context)
-        
+
         # معالجة الردود المحفوظة
         if update.message.text and FeatureManager.is_feature_enabled("responses"):
             await ResponseSystem.handle_text_response(update, context)
-        
+
         # معالجة ردود الستيكرات
         elif update.message.sticker and FeatureManager.is_feature_enabled("stickers"):
             await handle_sticker_response(update, context)
-    
+
     except Exception as e:
         logger.error(f"خطأ بمعالجة الرسالة: {e}")
 
-# -------------------- تشغيل البوت --------------------
+# تعديل: إضافة كود لخادم ويب بسيط
+from flask import Flask, request
+from threading import Thread
+
+app = Flask('')
+
+@app.route('/')
+def home():
+    return "I'm alive"
+
+def run():
+  app.run(host='0.0.0.0',port=8080)
+
+def keep_alive():
+    t = Thread(target=run)
+    t.start()
+
 def main():
     # تحميل البيانات
     global data
     data = {name: load_data(file) for name, file in DATA_FILES.items()}
-    
+
     # إعداد المشرفين الأساسيين إذا لم يكن هناك مشرفين
     if not data['admins'] or 'admins' not in data['admins']:
         data['admins'] = {"admins": DEFAULT_ADMINS}
         save_data(data['admins'], DATA_FILES['admins'])
-    
+
     # إعداد الميزات إذا لم تكن موجودة
     if not data['features']:
         data['features'] = {
@@ -1770,10 +1795,10 @@ def main():
             "memes": True
         }
         save_data(data['features'], DATA_FILES['features'])
-    
+
     # إنشاء البوت
     app = Application.builder().token(TOKEN).build()
-    
+
     # إضافة معالجات المحادثة
     response_conv_handler = ConversationHandler(
         entry_points=[CommandHandler('addresponse', ResponseSystem.add_response)],
@@ -1796,7 +1821,7 @@ def main():
         fallbacks=[CommandHandler('cancel', cancel), CallbackQueryHandler(cancel, pattern="^cancel_command$")],
         per_message=False
     )
-    
+
     sticker_conv_handler = ConversationHandler(
         entry_points=[CommandHandler('addstickerresponse', add_sticker_response)],
         states={
@@ -1813,7 +1838,7 @@ def main():
         fallbacks=[CommandHandler('cancel', cancel), CallbackQueryHandler(cancel, pattern="^cancel_command$")],
         per_message=False
     )
-    
+
     sticker_creation_handler = ConversationHandler(
         entry_points=[MessageHandler(filters.Regex(r'^نوط صنع$'), start_sticker_creation)],
         states={
@@ -1834,7 +1859,7 @@ def main():
         fallbacks=[CommandHandler('cancel', cancel), CallbackQueryHandler(cancel, pattern="^cancel_command$")],
         per_message=False
     )
-    
+
     admin_conv_handler = ConversationHandler(
         entry_points=[CommandHandler('addadmin', add_admin)],
         states={
@@ -1843,7 +1868,7 @@ def main():
         fallbacks=[CommandHandler('cancel', cancel), CallbackQueryHandler(cancel, pattern="^cancel_command$")],
         per_message=False
     )
-    
+
     # إضافة جميع المعالجات
     app.add_handler(response_conv_handler)
     app.add_handler(sticker_conv_handler)
@@ -1868,7 +1893,7 @@ def main():
     app.add_handler(CallbackQueryHandler(close_stats, pattern="^close_stats$"))
     app.add_handler(CallbackQueryHandler(StickerConverter.add_to_pack, pattern="^add_to_pack$"))
     app.add_handler(CallbackQueryHandler(StickerConverter.cancel_sticker, pattern="^cancel_sticker$"))
-    
+
     # تشغيل البوت
     app.run_polling()
     logger.info("✅ البوت العراقي شغال!")
@@ -1890,9 +1915,12 @@ if __name__ == '__main__':
                 save_data({}, file)
             else:
                 save_data({}, file)
-    
+
     # إنشاء مجلد التحميلات إذا ما موجود
     if not os.path.exists('downloads'):
         os.makedirs('downloads')
-    
+
+    # تعديل: تشغيل خادم الويب قبل تشغيل البوت
+    keep_alive()
     main()
+
